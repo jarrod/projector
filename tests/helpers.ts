@@ -4,11 +4,20 @@ import type { McpServer } from "@modelcontextprotocol/server";
 
 /** The message a call throws, or "" when it doesn't throw. */
 export const err = async (fn: () => unknown): Promise<string> => {
-  try { await fn(); return ""; } catch (e) { return (e as Error).message; }
+  try {
+    await fn();
+    return "";
+  } catch (e) {
+    return (e as Error).message;
+  }
 };
 
 /** A client connected to `server` in memory. */
-export const connect = async (server: McpServer, name = "agent", capabilities: Record<string, unknown> = {}): Promise<Client> => {
+export const connect = async (
+  server: McpServer,
+  name = "agent",
+  capabilities: Record<string, unknown> = {},
+): Promise<Client> => {
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.connect(b);
   const c = new Client({ name, version: "1" }, { capabilities });

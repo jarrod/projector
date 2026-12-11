@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-11)
+- Added `Drawer`, `Details`, `Progress`, `Code`, and `Pagination` components to `mcp-projector`.
+- Added `confirm` support on `Action` (`Button` and `MenuItem`) using a shared confirmation dialog before running `tool` or `set`.
+- Synced view `params` with URL query parameters in web mode (`history.pushState` / `replaceState`, `popstate`, and initial SSR hydration).
+- Removed the 6-tab limit on `Tabs` in the browser runtime (while keeping the CSS-only fallback for `ui.preview()`), added a positioning fallback for `Menu` popovers when CSS anchor positioning is unavailable, and dispatched `p:morph` on `#p-root` after updates.
+- Deduplicated `Icon` SVGs using a shared `<symbol>` sprite embedded once per page shell.
+- Removed the hard gzipped size budgets from `scripts/build.ts` (sizes are still logged on build).
+- Added Biome (`pnpm lint`, `pnpm format`) and Knip (`pnpm knip`) for formatting, linting, and dead-code checks.
 - A function `web.mcp` now gets the request with `Host` set to the origin's host, as a real POST would. Handlers that check `Host` against DNS rebinding (the `agents` MCP handler on `localhost` and `*.workers.dev`) no longer refuse every page check.
 - Docs: passing `authInfo` to a stateless handler on Workers, with a troubleshooting entry.
 

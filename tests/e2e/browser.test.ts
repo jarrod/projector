@@ -1,20 +1,38 @@
 // Web mode in a real browser: link → session → live updates → security checks. Uses your installed Chrome (or CHROME_PATH).
-import { describe, test, expect, beforeAll, afterAll } from "vitest";
+
 import { spawn } from "node:child_process";
 import { chromium } from "playwright-core";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { childEnv } from "../helpers.ts";
-const SERVER = new URL("../../scripts/web-server.ts", import.meta.url).pathname, BASE = "http://localhost:3000";
 
-const agent = async (name, args = {}) => (await fetch(BASE + "/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, arguments: args }) })).json();
-const status = async (path: string, init?: RequestInit) => (await fetch(BASE + path, { redirect: "manual", ...init })).status;
+const SERVER = new URL("../../scripts/web-server.ts", import.meta.url).pathname,
+  BASE = "http://localhost:3000";
+
+const agent = async (name, args = {}) =>
+  (
+    await fetch(BASE + "/agent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, arguments: args }),
+    })
+  ).json();
+const status = async (path: string, init?: RequestInit) =>
+  (await fetch(BASE + path, { redirect: "manual", ...init })).status;
 let srv, browser, ctx, page, url;
 const errors = [];
 
 beforeAll(async () => {
   // Not Vitest's env: its DEV would turn on web-server.ts's dev mode (seed data, /dev sign-in).
   srv = spawn("node", [SERVER], { stdio: ["ignore", "pipe", "inherit"], env: childEnv() });
-  await new Promise<void>((res, rej) => { srv.stdout.once("data", (d) => String(d).trim() === "ready" ? res() : rej(new Error(String(d)))); srv.once("exit", () => rej(new Error("web-server.ts exited: is port 3000 in use?"))); });
-  browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: ["--no-sandbox"] } : { channel: "chrome" });
+  await new Promise<void>((res, rej) => {
+    srv.stdout.once("data", (d) => (String(d).trim() === "ready" ? res() : rej(new Error(String(d)))));
+    srv.once("exit", () => rej(new Error("web-server.ts exited: is port 3000 in use?")));
+  });
+  browser = await chromium.launch(
+    process.env.CHROME_PATH
+      ? { executablePath: process.env.CHROME_PATH, args: ["--no-sandbox"] }
+      : { channel: "chrome" },
+  );
   ctx = await browser.newContext({ viewport: { width: 1040, height: 760 } });
   // Pages check every 5 s by default; this test's pages check every 200 ms so it runs quickly.
   await ctx.route("**/ui/", async (route) => {
@@ -25,7 +43,10 @@ beforeAll(async () => {
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
 });
-afterAll(async () => { await browser?.close(); srv?.kill(); });
+afterAll(async () => {
+  await browser?.close();
+  srv?.kill();
+});
 
 describe("before the browser", () => {
   test("no session → 401 gate page", async () => {
@@ -37,7 +58,8 @@ describe("before the browser", () => {
   });
   let r;
   test("agent tool → URL elicitation sent to client (link not in model text)", async () => {
-    r = await agent("open_notes_in_browser"); url = r.elicitedUrl;
+    r = await agent("open_notes_in_browser");
+    url = r.elicitedUrl;
     expect(url).toContain("/ui/l/");
     expect(r.content[0].text).toContain("Opened notes");
   });
@@ -93,7 +115,8 @@ describe("a session in the browser", () => {
   test("dialog form → add_note → one row added, dialog closed, no native submit", async () => {
     await page.fill("#new-note input[name=title]", "Created in the browser");
     // Enter twice: the second lands while the call is in flight and must not submit the form natively.
-    await page.press("#new-note input[name=title]", "Enter"); await page.keyboard.press("Enter");
+    await page.press("#new-note input[name=title]", "Enter");
+    await page.keyboard.press("Enter");
     await page.waitForSelector("text=Created in the browser");
     await page.waitForFunction("!document.querySelector('#new-note').matches(':popover-open')");
     expect(page.url()).toMatch(/\/ui\/$/);
@@ -106,17 +129,26 @@ describe("a session in the browser", () => {
     expect(await page.isChecked("#view-1")).toBe(true);
   });
   test("only the changed row is highlighted", async () => {
-    expect(await page.evaluate("[...document.querySelectorAll('#notes-all [p-updated]')].map(e => e.id)")).toEqual(["notes-all-3"]);
+    expect(await page.evaluate("[...document.querySelectorAll('#notes-all [p-updated]')].map(e => e.id)")).toEqual([
+      "notes-all-3",
+    ]);
     await page.click("label[for=view-0]");
   });
 });
 
 // The cadence: the page state asks for poll: 400 ms here; every /ui/sync is answered at once by the server.
 describe("the cadence", () => {
-  let p2, slow = false, poll = 400, k;
+  let p2,
+    slow = false,
+    poll = 400,
+    k;
   const calls = [];
   const gapsOf = (list) => list.slice(1).map((c, i) => c.t - list[i].t);
-  const hide = (h) => p2.evaluate((h) => { Object.defineProperty(document, "hidden", { get: () => h, configurable: true }); document.dispatchEvent(new Event("visibilitychange")); }, h);
+  const hide = (h) =>
+    p2.evaluate((h) => {
+      Object.defineProperty(document, "hidden", { get: () => h, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, h);
   beforeAll(async () => {
     p2 = await ctx.newPage();
     await p2.route("**/ui/", async (route) => {
@@ -129,7 +161,9 @@ describe("the cadence", () => {
       return route.continue();
     });
   });
-  afterAll(async () => { await p2?.close(); });
+  afterAll(async () => {
+    await p2?.close();
+  });
 
   test("next check waits the configured poll (400 ms)", async () => {
     await p2.goto(BASE + "/ui/");
@@ -137,7 +171,10 @@ describe("the cadence", () => {
     await p2.waitForTimeout(2300);
     const gaps = gapsOf(calls);
     expect(calls.length).toBeGreaterThanOrEqual(4);
-    expect(gaps.filter((g) => g < 350 || g > 900), `gaps ${gaps}`).toEqual([]);
+    expect(
+      gaps.filter((g) => g < 350 || g > 900),
+      `gaps ${gaps}`,
+    ).toEqual([]);
   });
   test("own tool call succeeded → checks at once, not at the next tick", async () => {
     await p2.waitForTimeout(150);
@@ -147,7 +184,8 @@ describe("the cadence", () => {
     expect(calls.some((c) => c.t >= tc && c.t - tc < 150)).toBe(true);
   });
   test("hidden tab: no sync calls", async () => {
-    await hide(true); await p2.waitForTimeout(100);
+    await hide(true);
+    await p2.waitForTimeout(100);
     const m = calls.length;
     await p2.click("label[for=view-1]"); // p-set while hidden
     await p2.click('#notes-all-1 button[hx-tool="pin_note"]', { timeout: 1000 }).catch(() => {}); // tool call while hidden
@@ -155,7 +193,8 @@ describe("the cadence", () => {
     expect(calls.length - m, "sync calls sent while hidden").toBe(0);
   });
   test("visible again → checks at once", async () => {
-    k = calls.length; const t1 = Date.now();
+    k = calls.length;
+    const t1 = Date.now();
     await hide(false);
     await p2.waitForTimeout(250);
     expect(calls.length).toBeGreaterThan(k);
@@ -163,23 +202,37 @@ describe("the cadence", () => {
   });
   test("one poll loop after resume, not two", async () => {
     await p2.waitForTimeout(2000);
-    const after = calls.slice(k), g2 = gapsOf(after);
+    const after = calls.slice(k),
+      g2 = gapsOf(after);
     expect(after.length, "calls in 2.25 s").toBeLessThanOrEqual(7);
-    expect(g2.filter((g) => g < 350), `gaps ${g2}`).toEqual([]);
+    expect(
+      g2.filter((g) => g < 350),
+      `gaps ${g2}`,
+    ).toEqual([]);
   });
   test("slow answers (700 ms) still pause for poll", async () => {
-    slow = true; poll = 1000; await p2.reload(); await p2.waitForTimeout(500);
-    const s0 = calls.length; await p2.waitForTimeout(5500);
+    slow = true;
+    poll = 1000;
+    await p2.reload();
+    await p2.waitForTimeout(500);
+    const s0 = calls.length;
+    await p2.waitForTimeout(5500);
     const g3 = gapsOf(calls.slice(s0));
     expect(g3.length).toBeGreaterThan(0);
-    expect(g3.filter((g) => g < 1600), `gaps ${g3}`).toEqual([]);
+    expect(
+      g3.filter((g) => g < 1600),
+      `gaps ${g3}`,
+    ).toEqual([]);
   });
 });
 
 describe("after the session", () => {
   test("reusing the link → 410 expired", async () => {
     await page.goto(url); // GET never claims, so a used link still shows Continue; pressing it is refused
-    const [reuse] = await Promise.all([page.waitForResponse((r) => r.url() === url && r.request().method() === "POST"), page.click("text=Continue")]);
+    const [reuse] = await Promise.all([
+      page.waitForResponse((r) => r.url() === url && r.request().method() === "POST"),
+      page.click("text=Continue"),
+    ]);
     expect(reuse.status()).toBe(410);
     expect(await page.locator("text=This link has expired").isVisible()).toBe(true);
   });

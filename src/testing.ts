@@ -21,7 +21,16 @@ async function connect(factory: Factory, name: string): Promise<TestClient> {
   await c.connect(a);
   return c;
 }
-const textOf = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
+const textOf = (h: string) =>
+  h
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
 
 export async function testUi(factory: Factory) {
   const agent = await connect(factory, "agent");
@@ -30,17 +39,23 @@ export async function testUi(factory: Factory) {
   const resourceUri = tools.map((t: any) => t._meta?.ui?.resourceUri).find(Boolean) as string | undefined;
 
   /** What the model sees: tools not marked app-only. */
-  const modelTools = tools.filter((t: any) => !(t._meta?.ui?.visibility ?? ["model"]).every((v: string) => v === "app"));
+  const modelTools = tools.filter(
+    (t: any) => !(t._meta?.ui?.visibility ?? ["model"]).every((v: string) => v === "app"),
+  );
 
   /** Open the UI like a host would, with optional view params. */
   async function mount(params: Record<string, unknown> = {}) {
-    let doc = "", h: string | undefined;
+    let doc = "",
+      h: string | undefined;
     /** One check, as the runtime makes on its cadence and straight after an action. */
     const refresh = async () => {
       const s: any = await host.callTool({ name: "p_sync", arguments: { params, h } });
       if (s.isError) throw new Error(s.content?.[0]?.text);
       const r = s.structuredContent;
-      if (r.html) { h = r.h; doc = r.html; }
+      if (r.html) {
+        h = r.h;
+        doc = r.html;
+      }
     };
     await refresh();
     return {
@@ -54,11 +69,18 @@ export async function testUi(factory: Factory) {
         return res;
       },
       /** Change view params the way a `set` control would. */
-      async set(p: Record<string, unknown>) { params = { ...params, ...p }; await refresh(); },
+      async set(p: Record<string, unknown>) {
+        params = { ...params, ...p };
+        await refresh();
+      },
       /** Check for changes until the visible text matches (a real page checks every few seconds; this checks at once and often). */
       async until(pred: (text: string, html: string) => boolean, ms = 2000) {
         const t0 = Date.now();
-        while (Date.now() - t0 < ms) { await refresh(); if (pred(textOf(doc), doc)) return; await new Promise((r) => setTimeout(r, 10)); }
+        while (Date.now() - t0 < ms) {
+          await refresh();
+          if (pred(textOf(doc), doc)) return;
+          await new Promise((r) => setTimeout(r, 10));
+        }
         throw new Error(`until() timed out. Current UI text: ${textOf(doc).slice(0, 300)}`);
       },
       /** Stop the view. Nothing is held open, so this only exists for symmetry with a real page. */
@@ -66,5 +88,16 @@ export async function testUi(factory: Factory) {
     };
   }
 
-  return { agent, host, tools, modelTools, resourceUri, mount, close: async () => { await agent.close(); await host.close(); } };
+  return {
+    agent,
+    host,
+    tools,
+    modelTools,
+    resourceUri,
+    mount,
+    close: async () => {
+      await agent.close();
+      await host.close();
+    },
+  };
 }
