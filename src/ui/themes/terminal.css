@@ -17,5 +17,8 @@
     --p-font: var(--p-mono);
     --p-shadow: 0 0 0 1px var(--p-line-2);
   }
-  .mono, .tbl .mono { font-size: inherit; }
+  .mono,
+  .tbl .mono {
+    font-size: inherit;
+  }
 }

@@ -1,38 +1,55 @@
-import { describe, test, expect, beforeAll, afterAll } from "vitest";
-
 import http from "node:http";
-import { testUi } from "mcp-projector/testing";
-import { defineUi, html, attrs, Menu } from "mcp-projector";
-import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+import { attrs, defineUi, html, Menu } from "mcp-projector";
+import { testUi } from "mcp-projector/testing";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { createServer } from "../examples/notes-server/src/server.ts";
 import { err, textOf } from "./helpers.ts";
+
 const SECRET = "test-secret-test-secret-test-secret-0123";
 // A tool handler's context for an HTTP request that named this Host.
 const from = (host) => ({ http: { req: new Request("http://localhost/mcp", { headers: { host } }) } });
 
 describe("harness: agent + UI on the real server", () => {
   let t, v, other;
-  beforeAll(async () => { t = await testUi(createServer); });
-  afterAll(async () => { v?.close(); other?.close(); await t?.close(); });
+  beforeAll(async () => {
+    t = await testUi(createServer);
+  });
+  afterAll(async () => {
+    v?.close();
+    other?.close();
+    await t?.close();
+  });
 
   test("resource discovered from list_notes", () => {
     expect(t.resourceUri).toBe("ui://notes/app.html");
   });
   test("model sees its own tools + the opt-in browser tool only", () => {
-    expect(t.modelTools.map((x) => x.name).sort()).toEqual(["add_note", "list_notes", "open_notes_in_browser", "pin_note"]);
+    expect(t.modelTools.map((x) => x.name).sort()).toEqual([
+      "add_note",
+      "list_notes",
+      "open_notes_in_browser",
+      "pin_note",
+    ]);
   });
   test("p_sync is not listed for a client without MCP Apps", () => {
     expect(t.tools.map((x) => x.name)).not.toContain("p_sync");
   });
   test("an MCP Apps client lists p_sync, marked app-only", async () => {
-    const [a, b] = InMemoryTransport.createLinkedPair(); await createServer().connect(b);
-    const app = new Client({ name: "apps-host", version: "1" }, { capabilities: { extensions: { "io.modelcontextprotocol/ui": {} } } });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await createServer().connect(b);
+    const app = new Client(
+      { name: "apps-host", version: "1" },
+      { capabilities: { extensions: { "io.modelcontextprotocol/ui": {} } } },
+    );
     await app.connect(a);
     try {
       const sync = (await app.listTools()).tools.find((x) => x.name === "p_sync");
       expect((sync?._meta as any)?.ui?.visibility?.[0]).toBe("app");
-    } finally { await app.close(); }
+    } finally {
+      await app.close();
+    }
   });
   test("empty state renders", async () => {
     v = await t.mount();
@@ -51,10 +68,12 @@ describe("harness: agent + UI on the real server", () => {
     expect((await t.agent.callTool({ name: "list_notes", arguments: {} })).content[0].text).toContain("(pinned)");
   });
   test("UI call with bad args is rejected by the tool's own schema", async () => {
-    expect(await err(() => v.click("add_note", { title: { evil: true } }))).toMatch(/Invalid arguments for tool add_note/);
+    expect(await err(() => v.click("add_note", { title: { evil: true } }))).toMatch(
+      /Invalid arguments for tool add_note/,
+    );
     expect(v.text()).not.toContain("[object Object]");
   });
-  test("UI args are coerced by the schema (id \"1\" → 1)", async () => {
+  test('UI args are coerced by the schema (id "1" → 1)', async () => {
     await v.click("pin_note", { id: "1" });
     expect((await t.agent.callTool({ name: "list_notes", arguments: {} })).content[0].text).not.toContain("(pinned)");
   });
@@ -85,7 +104,8 @@ const ui = defineUi({ name: "t", view: listView, web: false });
 describe("sync: one check, answered at once; HTML only when it changed; nothing kept between checks", () => {
   let A, B, A2;
   test("per-user render", async () => {
-    A = await ui.sync("alice"); B = await ui.sync("bob");
+    A = await ui.sync("alice");
+    B = await ui.sync("bob");
     expect(A.html).toContain("a1");
     expect(A.html).not.toContain("b1");
     expect(B.html).toContain("b1");
@@ -118,8 +138,11 @@ describe("sync: one check, answered at once; HTML only when it changed; nothing 
     expect(await defineUi({ name: "e", view: () => html`<li>${"<b>"}</li>` }).render()).toMatch(/<li>&lt;b&gt;<\/li>/);
   });
   test("a JSON { __html } value is escaped, not trusted as HTML", async () => {
-    expect(await defineUi({ name: "e", view: ({ params }) => html`Results for ${params.q}` }).render({ q: { __html: "<img src=x onerror=alert(1)>" } }))
-      .toMatch(/Results for \[object Object\]/);
+    expect(
+      await defineUi({ name: "e", view: ({ params }) => html`Results for ${params.q}` }).render({
+        q: { __html: "<img src=x onerror=alert(1)>" },
+      }),
+    ).toMatch(/Results for \[object Object\]/);
   });
 });
 
@@ -127,32 +150,68 @@ describe("web mode: Node adapter and session limits", () => {
   let w, c, cookie, post, redeem, on, local, localRedeem, srv;
   const mk = () => {
     const ws = w.attach(new McpServer({ name: "w", version: "1" }));
-    ws.registerTool("peek", { description: "read", annotations: { readOnlyHint: true } }, async () => ({ content: [] }));
+    ws.registerTool("peek", { description: "read", annotations: { readOnlyHint: true } }, async () => ({
+      content: [],
+    }));
     ws.registerTool("poke", { description: "write" }, async () => ({ content: [] }));
     return ws;
   };
   const mcp = (req) => createMcpHandler(mk).fetch(req);
-  const openLink = async () => (await c.callTool({ name: "open_w", arguments: {} })).content[0].text.match(/http\S+/)[0];
+  const openLink = async () =>
+    (await c.callTool({ name: "open_w", arguments: {} })).content[0].text.match(/http\S+/)[0];
   // web mode is on by default: a default tool, and without an origin projector serves the UI on 127.0.0.1 itself
   const plain = async (opts) => {
     const d = defineUi({ name: "my notes", view: () => html`<p>local</p>`, ...opts });
     const s = d.attach(new McpServer({ name: "d", version: "1" }));
-    const [pa, pb] = InMemoryTransport.createLinkedPair(); await s.connect(pb);
-    const pc = new Client({ name: "plain", version: "1" }); await pc.connect(pa); // no elicitation: the link comes back as text
-    return { d, s, names: (await pc.listTools()).tools.map((t) => t.name), call: (n) => pc.callTool({ name: n, arguments: {} }) };
+    const [pa, pb] = InMemoryTransport.createLinkedPair();
+    await s.connect(pb);
+    const pc = new Client({ name: "plain", version: "1" });
+    await pc.connect(pa); // no elicitation: the link comes back as text
+    return {
+      d,
+      s,
+      names: (await pc.listTools()).tools.map((t) => t.name),
+      call: (n) => pc.callTool({ name: n, arguments: {} }),
+    };
   };
-  const status = (opts, body?: string | Buffer) => new Promise((r) => { const q = http.request({ port: 3911, ...opts }, (res) => { res.resume(); r(res.statusCode); }); q.on("error", () => r(0)); q.end(body); });
+  const status = (opts, body?: string | Buffer) =>
+    new Promise((r) => {
+      const q = http.request({ port: 3911, ...opts }, (res) => {
+        res.resume();
+        r(res.statusCode);
+      });
+      q.on("error", () => r(0));
+      q.end(body);
+    });
 
   beforeAll(async () => {
-    w = defineUi({ name: "w", web: { origin: "http://localhost:3911", secret: SECRET, tool: "open_w", mcp }, view: ({ params }) => { if (params.boom) throw new Error("boom"); return html`<p>hi</p>`; } });
+    w = defineUi({
+      name: "w",
+      web: { origin: "http://localhost:3911", secret: SECRET, tool: "open_w", mcp },
+      view: ({ params }) => {
+        if (params.boom) throw new Error("boom");
+        return html`<p>hi</p>`;
+      },
+    });
     const ws = mk();
     const [ca, cb] = InMemoryTransport.createLinkedPair();
     await ws.connect(cb);
-    c = new Client({ name: "agent", version: "1" }); await c.connect(ca);
-    cookie = (await w.site.fetch(new Request(await openLink(), { method: "POST" }))).headers.get("set-cookie").split(";")[0];
-    post = (path, body = "{}") => w.site.fetch(new Request("http://localhost:3911/ui" + path, { method: "POST", headers: { cookie, "P-Req": "1" }, body }));
+    c = new Client({ name: "agent", version: "1" });
+    await c.connect(ca);
+    cookie = (await w.site.fetch(new Request(await openLink(), { method: "POST" }))).headers
+      .get("set-cookie")
+      .split(";")[0];
+    post = (path, body = "{}") =>
+      w.site.fetch(
+        new Request("http://localhost:3911/ui" + path, { method: "POST", headers: { cookie, "P-Req": "1" }, body }),
+      );
   });
-  afterAll(async () => { srv?.closeAllConnections(); srv?.close(); w?.site.close(); await c?.close(); });
+  afterAll(async () => {
+    srv?.closeAllConnections();
+    srv?.close();
+    w?.site.close();
+    await c?.close();
+  });
 
   test("a browser session cannot mint itself a new link", async () => {
     const again = await post("/tool/open_w");
@@ -160,7 +219,10 @@ describe("web mode: Node adapter and session limits", () => {
     expect(await again.text()).not.toMatch(/\/ui\/l\//);
   });
   test("another site cannot redeem a link into this browser", async () => {
-    redeem = ((link2) => (headers) => w.site.fetch(new Request(link2, { method: "POST", headers })).then((r) => r.status))(await openLink());
+    redeem = (
+      (link2) => (headers) =>
+        w.site.fetch(new Request(link2, { method: "POST", headers })).then((r) => r.status)
+    )(await openLink());
     expect(await redeem({ "sec-fetch-site": "cross-site" })).toBe(403);
     expect(await redeem({ origin: "https://evil.example" })).toBe(403);
   });
@@ -182,12 +244,20 @@ describe("web mode: Node adapter and session limits", () => {
     expect(localRedeem.headers.get("set-cookie")).toMatch(new RegExp(`^p_my_notes_ui_${new URL(local).port}=`));
   });
   test("...and its browser calls run in this process, on the attached server", async () => {
-    const lp = await fetch(new URL("/ui/", local), { headers: { cookie: localRedeem.headers.get("set-cookie").split(";")[0] } });
+    const lp = await fetch(new URL("/ui/", local), {
+      headers: { cookie: localRedeem.headers.get("set-cookie").split(";")[0] },
+    });
     expect(lp.status).toBe(200);
     expect(await lp.text()).toContain("<p>local</p>");
   });
   test("the 127.0.0.1 listener refuses a request naming another Host (DNS rebinding)", async () => {
-    const asHost = (host) => new Promise((done) => http.get(local.replace(/\/l\/.*/, "/x"), { headers: { host } }, (r) => { r.resume(); done(r.statusCode); }));
+    const asHost = (host) =>
+      new Promise((done) =>
+        http.get(local.replace(/\/l\/.*/, "/x"), { headers: { host } }, (r) => {
+          r.resume();
+          done(r.statusCode);
+        }),
+      );
     expect(await asHost("evil.example")).toBe(421);
     expect(await asHost(new URL(local).host)).toBe(401);
   });
@@ -201,15 +271,21 @@ describe("web mode: Node adapter and session limits", () => {
     expect(await err(() => on.d.link({}, on.s))).toMatch(/still starting/);
   });
   test("when URL elicitation fails, the tool hands back the link instead of an error", async () => {
-    const d = defineUi({ name: "el", view: () => html`<p>x</p>` }), es = d.attach(new McpServer({ name: "d", version: "1" }));
+    const d = defineUi({ name: "el", view: () => html`<p>x</p>` }),
+      es = d.attach(new McpServer({ name: "d", version: "1" }));
     try {
-      const [ea, eb] = InMemoryTransport.createLinkedPair(); await es.connect(eb);
+      const [ea, eb] = InMemoryTransport.createLinkedPair();
+      await es.connect(eb);
       const ec = new Client({ name: "el", version: "1" }, { capabilities: { elicitation: { url: {} } } });
-      ec.setRequestHandler("elicitation/create", async () => { throw new Error("host gave up"); });
+      ec.setRequestHandler("elicitation/create", async () => {
+        throw new Error("host gave up");
+      });
       await ec.connect(ea);
       const text = textOf(await ec.callTool({ name: "open_el_in_browser", arguments: {} }));
       expect(text).toMatch(/Share this private link.*http:\/\/127\.0\.0\.1/);
-    } finally { d.site.close(); }
+    } finally {
+      d.site.close();
+    }
   });
   test("web: false turns web mode off", async () => {
     expect((await plain({ web: false })).names.filter((n) => n.includes("browser"))).toEqual([]);
@@ -234,7 +310,9 @@ describe("web mode: Node adapter and session limits", () => {
     expect(await err(() => anon.identify({}))).toMatch(/No user id/);
   });
   test("a view that returns a hand-built { __html } object is refused", async () => {
-    expect(await err(() => defineUi({ name: "v", view: () => ({ __html: "<script>" }) }).render())).toMatch(/must return html/);
+    expect(await err(() => defineUi({ name: "v", view: () => ({ __html: "<script>" }) }).render())).toMatch(
+      /must return html/,
+    );
   });
   test("css that would close the style element is refused", async () => {
     expect(await err(() => defineUi({ name: "c", css: "</style><script>", view: () => html`x` }))).toMatch(/<\/style/);
@@ -243,7 +321,15 @@ describe("web mode: Node adapter and session limits", () => {
     expect(attrs({ "x onmouseover=alert(1) y": "1", ok: "1" }).__html).toBe(' ok="1"');
   });
   test("Menu drops a javascript: href", () => {
-    expect(Menu({ id: "m", items: [{ label: "x", href: "javascript:alert(1)" }, { label: "y", href: "https://example.com" }] }).__html).not.toMatch(/javascript:/);
+    expect(
+      Menu({
+        id: "m",
+        items: [
+          { label: "x", href: "javascript:alert(1)" },
+          { label: "y", href: "https://example.com" },
+        ],
+      }).__html,
+    ).not.toMatch(/javascript:/);
   });
   test("web sync treats params that are not an object as none", async () => {
     expect((await post("/sync", JSON.stringify({ params: null }))).status).toBe(200);
@@ -253,24 +339,36 @@ describe("web mode: Node adapter and session limits", () => {
     expect((await post("/tool/p_sync")).status).toBe(404);
   });
   test("web sync answers at once, with HTML only when the page's hash differs", async () => {
-    const cur = await (await post("/sync")).json(), same = await (await post("/sync", JSON.stringify({ h: cur.h }))).json();
+    const cur = await (await post("/sync")).json(),
+      same = await (await post("/sync", JSON.stringify({ h: cur.h }))).json();
     expect(cur.html).toBeTruthy();
     expect(same.html).toBeFalsy();
     expect(same.h).toBe(cur.h);
   });
   test("site.node leaves the body of routes it does not own for the next handler", async () => {
     let downstream = -1;
-    srv = http.createServer((req, res) => w.site.node(req, res, async () => { let s = ""; for await (const ch of req) s += ch; downstream = s.length; res.end("ok"); }));
+    srv = http.createServer((req, res) =>
+      w.site.node(req, res, async () => {
+        let s = "";
+        for await (const ch of req) s += ch;
+        downstream = s.length;
+        res.end("ok");
+      }),
+    );
     await new Promise((r) => srv.listen(3911, r));
     await fetch("http://localhost:3911/other", { method: "POST", body: "hello" });
     expect(downstream).toBe(5);
   });
   test("an unsupported method gets a 500, not an unhandled rejection", async () => {
-    let rejected = 0; const onRej = () => rejected++; process.on("unhandledRejection", onRej);
+    let rejected = 0;
+    const onRej = () => rejected++;
+    process.on("unhandledRejection", onRej);
     try {
       expect(await status({ method: "TRACE", path: "/ui/" })).toBe(500);
       expect(rejected).toBe(0);
-    } finally { process.off("unhandledRejection", onRej); }
+    } finally {
+      process.off("unhandledRejection", onRej);
+    }
   });
   test("a body over 1 MB is refused with 413", async () => {
     expect(await status({ method: "POST", path: "/ui/sync" }, Buffer.alloc(1_100_000))).toBe(413);
@@ -284,34 +382,61 @@ describe("the view reads through the server's own tools, as the viewer, read too
   const mcp = async (req) => {
     const t = /^Bearer t-(\w+)$/.exec(req.headers.get("authorization") ?? "");
     if (!t) return new Response(null, { status: 401 });
-    return createMcpHandler(make).fetch(req, { authInfo: { token: t[0].slice(7), clientId: "app", scopes: [], extra: { sub: t[1] } } });
+    return createMcpHandler(make).fetch(req, {
+      authInfo: { token: t[0].slice(7), clientId: "app", scopes: [], extra: { sub: t[1] } },
+    });
   };
   const make = () => {
     const rs = r.attach(new McpServer({ name: "r", version: "1" }));
-    rs.registerTool("who", { description: "read", annotations: { readOnlyHint: true } }, async (ctx) => { runs.who++; return { content: [{ type: "text", text: "user=" + (ctx.http?.authInfo?.extra?.sub ?? "none") }] }; });
-    rs.registerTool("count", { description: "a read the server did not annotate" }, async () => ({ content: [{ type: "text", text: "count=1" }] }));
-    rs.registerTool("poke", { description: "write" }, async () => { runs.poke++; return { content: [{ type: "text", text: "poked" }] }; });
+    rs.registerTool("who", { description: "read", annotations: { readOnlyHint: true } }, async (ctx) => {
+      runs.who++;
+      return { content: [{ type: "text", text: "user=" + (ctx.http?.authInfo?.extra?.sub ?? "none") }] };
+    });
+    rs.registerTool("count", { description: "a read the server did not annotate" }, async () => ({
+      content: [{ type: "text", text: "count=1" }],
+    }));
+    rs.registerTool("poke", { description: "write" }, async () => {
+      runs.poke++;
+      return { content: [{ type: "text", text: "poked" }] };
+    });
     return rs;
   };
   // On the web the view reads as the user whose token the link carries, checked by the server's endpoint.
   const as = (sub) => ({ http: { authInfo: { token: "t-" + sub, clientId: "app", scopes: [], extra: { sub } } } });
   const page = async (sub) => {
-    const res = await r.site.fetch(new Request(await r.link(as(sub)), { method: "POST", headers: { "sec-fetch-site": "same-origin" } }));
+    const res = await r.site.fetch(
+      new Request(await r.link(as(sub)), { method: "POST", headers: { "sec-fetch-site": "same-origin" } }),
+    );
     const cookie = res.headers.get("set-cookie").split(";")[0];
     return (await r.site.fetch(new Request("https://r.test/ui/", { headers: { cookie } }))).text();
   };
 
   beforeAll(async () => {
-    r = defineUi({ name: "r", reads: ["count"], web: { origin: "https://r.test", secret: SECRET, mcp }, view: async ({ call, params }) => {
-      const out = await call(params.tool ?? "who", params.args);
-      return html`<p>${out.content?.[0]?.text}</p>`;
-    } });
+    r = defineUi({
+      name: "r",
+      reads: ["count"],
+      web: { origin: "https://r.test", secret: SECRET, mcp },
+      view: async ({ call, params }) => {
+        const out = await call(params.tool ?? "who", params.args);
+        return html`<p>${out.content?.[0]?.text}</p>`;
+      },
+    });
     const rs = make();
-    const [ra, rb] = InMemoryTransport.createLinkedPair(); await rs.connect(rb);
-    rc = new Client({ name: "host", version: "1" }, { capabilities: { extensions: { "io.modelcontextprotocol/ui": {} } } }); await rc.connect(ra);
-    psync = async (params = {}) => { const x = await rc.callTool({ name: "p_sync", arguments: { params } }); return x.isError ? { error: x.content[0].text } : x.structuredContent; };
+    const [ra, rb] = InMemoryTransport.createLinkedPair();
+    await rs.connect(rb);
+    rc = new Client(
+      { name: "host", version: "1" },
+      { capabilities: { extensions: { "io.modelcontextprotocol/ui": {} } } },
+    );
+    await rc.connect(ra);
+    psync = async (params = {}) => {
+      const x = await rc.callTool({ name: "p_sync", arguments: { params } });
+      return x.isError ? { error: x.content[0].text } : x.structuredContent;
+    };
   });
-  afterAll(async () => { await rc?.close(); });
+  afterAll(async () => {
+    await rc?.close();
+  });
 
   test("the view gets its data by calling a read tool through the server's tools/call handler", async () => {
     const s1 = await psync();
@@ -339,21 +464,32 @@ describe("the view reads through the server's own tools, as the viewer, read too
     expect(pa).not.toContain("bob");
   });
   test("minting a link from an authenticated request without web.mcp throws, saying what to set", async () => {
-    const nm = defineUi({ name: "nm", view: () => html`x` }); await nm.site.listen();
-    try { expect(await err(() => nm.link(as("alice")))).toMatch(/Set web\.mcp/); } finally { nm.site.close(); }
+    const nm = defineUi({ name: "nm", view: () => html`x` });
+    await nm.site.listen();
+    try {
+      expect(await err(() => nm.link(as("alice")))).toMatch(/Set web\.mcp/);
+    } finally {
+      nm.site.close();
+    }
   });
   test("a plain-http origin that is not this machine is refused: the cookie carries a bearer token", async () => {
-    expect(await err(() => defineUi({ name: "h", web: { origin: "http://r.test", secret: SECRET }, view: () => html`x` }))).toMatch(/web\.origin must be https/);
+    expect(
+      await err(() => defineUi({ name: "h", web: { origin: "http://r.test", secret: SECRET }, view: () => html`x` })),
+    ).toMatch(/web\.origin must be https/);
   });
 });
 
 describe("a request from another host gets no 127.0.0.1 link, however its Host header is spelled", () => {
   test("a remote Host that only starts like localhost is refused", async () => {
-    const loc = defineUi({ name: "loc", view: () => html`x` }), ls = loc.attach(new McpServer({ name: "loc", version: "1" }));
+    const loc = defineUi({ name: "loc", view: () => html`x` }),
+      ls = loc.attach(new McpServer({ name: "loc", version: "1" }));
     const of = (host) => err(() => loc.openInBrowser(from(host), { server: ls }));
     try {
-      for (const host of ["localhost.evil.com", "127.0.0.1.evil.com", "app.example.com"]) expect(await of(host), `Host: ${host}`).toMatch(/Set web.origin/);
-    } finally { loc.site.close(); }
+      for (const host of ["localhost.evil.com", "127.0.0.1.evil.com", "app.example.com"])
+        expect(await of(host), `Host: ${host}`).toMatch(/Set web.origin/);
+    } finally {
+      loc.site.close();
+    }
   });
 });
 

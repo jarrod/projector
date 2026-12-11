@@ -1,6 +1,6 @@
+import { createServer as http } from "node:http";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { createServer } from "./server.js";
-import { createServer as http } from "node:http";
 import { ui } from "./ui.js";
 
 await createServer().connect(new StdioServerTransport());

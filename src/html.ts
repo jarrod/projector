@@ -17,10 +17,7 @@ export const raw = (s: string): Html => ({ __html: s, [TAG]: true }) as Html;
 export const isHtml = (v: unknown): v is Html => typeof v === "object" && v !== null && (v as any)[TAG] === true;
 
 const flat = (v: unknown): string =>
-  v == null || v === false || v === true ? "" :
-  Array.isArray(v) ? v.map(flat).join("") :
-  isHtml(v) ? v.__html :
-  esc(v);
+  v == null || v === false || v === true ? "" : Array.isArray(v) ? v.map(flat).join("") : isHtml(v) ? v.__html : esc(v);
 
 /** Tagged template: interpolations are escaped, nested `html`/arrays are inlined. */
 export function html(strings: TemplateStringsArray, ...vals: unknown[]): Html {
