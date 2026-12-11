@@ -1,6 +1,6 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { Button, Code, Details, Drawer, defineUi, html, Icon, Pagination, Progress, Tabs } from "../dist/index.js";
+import { Button, Code, Details, Drawer, defineUi, html, Icon, Kv, Pagination, Progress, Tabs } from "../dist/index.js";
 import { start } from "../src/client/runtime.js";
 
 describe("rich UI components and runtime features", () => {
@@ -40,6 +40,17 @@ describe("rich UI components and runtime features", () => {
     expect(pg).toContain("Page 2 of 5");
     expect(pg).toContain("Previous");
     expect(pg).toContain("Next");
+
+    const kv = Kv({
+      cols: 2,
+      items: [
+        { label: "ID", value: "n-42", mono: true },
+        { label: "Status", value: "ready" },
+      ],
+    }).__html;
+    expect(kv).toContain('class="kv cols"');
+    expect(kv).toContain("--cols:2");
+    expect(kv).toContain('<dd class="mono">n-42</dd>');
   });
 
   describe("runtime: confirm, >6 tabs, and URL sync", () => {
