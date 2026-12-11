@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.1 (2026-12-11)
+- Added `Kv` (`KvItem`) key-value list component with optional `cols` multi-column layout and `mono` values for inspector drawers and detail views.
+
 ## 0.5.0 (2026-12-11)
 - Added `Drawer`, `Details`, `Progress`, `Code`, and `Pagination` components to `mcp-projector`.
 - Added `confirm` support on `Action` (`Button` and `MenuItem`) using a shared confirmation dialog before running `tool` or `set`.

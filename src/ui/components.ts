@@ -266,6 +266,14 @@ export function Pagination(p: { page: number; totalPages?: number; hasNext?: boo
   return html`<div class="row between">${Button({ variant: "secondary", size: "sm", disabled: !prev, set: { [key]: p.page - 1 } }, "Previous")}<span class="muted sm">Page ${p.page}${p.totalPages != null ? ` of ${p.totalPages}` : ""}</span>${Button({ variant: "secondary", size: "sm", disabled: !next, set: { [key]: p.page + 1 } }, "Next")}</div>`;
 }
 
+export type KvItem = { label: unknown; value: unknown; mono?: boolean };
+/** Key-value list for inspector drawers and detail views. `cols` lays items out in a multi-column grid. */
+export const Kv = (p: { items: KvItem[]; id?: string; cols?: number }) =>
+  html`<dl${attrs({ class: cx("kv", p.cols && p.cols > 1 && "cols"), id: p.id, style: p.cols && p.cols > 1 && `--cols:${p.cols}` })}>${p.items.map(
+    (it) =>
+      html`<div class="kv-row"><dt>${it.label}</dt><dd${attrs({ class: it.mono && "mono" })}>${it.value}</dd></div>`,
+  )}</dl>`;
+
 /** A menu entry, or "-" for a divider. With `href` (http(s), mailto or relative) it is a link that opens in a new tab;
  *  otherwise it acts like a Button and closes the menu after success. `danger` colours it red. */
 export type MenuItem =
